@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import { recordRound } from './actions.js';
-import { bushAt, BUSHES, createGame, H, predict, seenBySnake, SPEED, W } from '../lib/arena.js';
+import { bushAt, BUSHES, createGame, dartAt, H, predict, seenBySnake, SPEED, W } from '../lib/arena.js';
 import { drawSnake } from '../lib/snake.js';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,6 +25,13 @@ export default function Arena({ slug, me }) {
   const router = useRouter();
   const [seconds, setSeconds] = useState(60);
   const [settings, setSettings] = useState(false);
+  const [freeze, setFreeze] = useState(2);
+  const [reload, setReload] = useState(5);
+  const [smash, setSmash] = useState(5);
+  const [smashWait, setSmashWait] = useState(0);
+  const [wait, setWait] = useState(null); // seconds to reload, null when there is no dart to shoot
+  const shoot = useRef(() => {});
+  const [chop, setChop] = useState(null); // is a bush in reach; null when this player is not the snake
   const [online, setOnline] = useState(0);
   const [running, setRunning] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -37,7 +44,7 @@ export default function Arena({ slug, me }) {
     const game = createGame({ me: id, send: (event, payload) => channel.send({ type: 'broadcast', event, payload }) });
     let players = {};
 
-    for (const event of ['start', 'move', 'end']) {
+    for (const event of ['start', 'move', 'end', 'shot', 'frozen', 'chop']) {
       channel.on('broadcast', { event }, ({ payload }) => game.receive(event, payload));
     }
     channel.on('broadcast', { event: 'score' }, () => router.refresh());
@@ -62,12 +69,21 @@ export default function Arena({ slug, me }) {
         setConnected(status === 'SUBSCRIBED');
         if (status === 'SUBSCRIBED') channel.track({ name: me.name });
       });
-    start.current = (length) => game.start(players, length * 1000);
+    start.current = (length, ice, gun, bushes) =>
+      game.start(players, length * 1000, { freeze: ice * 1000, reload: gun * 1000, smash: bushes * 1000 });
+    shoot.current = () => game.shoot() || game.chop(); // Pinis shoot, the snake destroys bushes
 
     const held = new Set();
     let touch = null;
     let drag = { dx: 0, dy: 0 };
     const key = (event) => {
+      if (event.code === 'Space') {
+        // Only take the space bar over during a round, and never while typing.
+        if (!game.round || game.round.winner || event.target.matches('input:not([type="range"]), textarea')) return;
+        event.preventDefault();
+        if (event.type === 'keydown' && !event.repeat) shoot.current();
+        return;
+      }
       if (!ARROWS[event.code] || event.target.tagName === 'INPUT') return;
       event.preventDefault();
       held[event.type === 'keydown' ? 'add' : 'delete'](event.code);
@@ -99,6 +115,10 @@ export default function Arena({ slug, me }) {
       for (const code of held) { x += ARROWS[code][0]; y += ARROWS[code][1]; }
       game.tick(held.size ? direction(x, y) : drag);
       draw(context, game.round, id, me.admin, trail, pini);
+      drawDarts(context, game, id);
+      setWait(game.reloading());
+      setChop(game.chopping());
+      setSmashWait(game.smashing());
       save(game.round);
       setRunning(Boolean(game.round && !game.round.winner));
       frame = requestAnimationFrame(loop);
@@ -126,6 +146,16 @@ export default function Arena({ slug, me }) {
       <h3>🐍 Snake Eat Pinis 🐨</h3>
       <div className="stage">
         <canvas ref={canvas} width={W} height={H} />
+        {wait !== null && (
+          <button type="button" className="fire" aria-label="Atirar dardo congelante" disabled={wait > 0} onPointerDown={() => shoot.current()}>
+            {wait > 0 ? wait : '❄️'}
+          </button>
+        )}
+        {chop !== null && (
+          <button type="button" className="fire" aria-label="Destruir arbusto" disabled={!chop} onPointerDown={() => shoot.current()}>
+            {smashWait > 0 ? smashWait : '💥'}
+          </button>
+        )}
         {me.admin && (
           <>
             <button type="button" className="gear" aria-label="Configurações" aria-expanded={settings} onClick={() => setSettings(!settings)}>
@@ -138,20 +168,68 @@ export default function Arena({ slug, me }) {
                   Tempo da partida: {seconds}s
                   <input type="range" min={10} max={60} step={5} value={seconds} disabled={running} onChange={(e) => setSeconds(Number(e.target.value))} />
                 </label>
+                <label>
+                  Congelamento: {freeze}s
+                  <input type="range" min={1} max={5} value={freeze} disabled={running} onChange={(e) => setFreeze(Number(e.target.value))} />
+                </label>
+                <label>
+                  Recarga do dardo: {reload}s
+                  <input type="range" min={2} max={15} value={reload} disabled={running} onChange={(e) => setReload(Number(e.target.value))} />
+                </label>
+                <label>
+                  Recarga da cobra (arbustos): {smash}s
+                  <input type="range" min={1} max={15} value={smash} disabled={running} onChange={(e) => setSmash(Number(e.target.value))} />
+                </label>
                 <button type="button" onClick={() => setSettings(false)}>OK</button>
               </div>
             )}
           </>
         )}
       </div>
-      <p>Setas ou WASD no computador, arraste o dedo no celular.</p>
+      <p>Setas ou WASD para andar, Espaço: Pinis atiram, a cobra destrói arbustos. No celular, arraste o dedo e toque no botão.</p>
       {me.admin && (
-        <button disabled={!connected || running || online < 2} onClick={() => start.current(seconds)}>
+        <button disabled={!connected || running || online < 2} onClick={() => start.current(seconds, freeze, reload, smash)}>
           {!connected ? 'Conectando...' : running ? 'Partida em andamento' : online < 2 ? 'Esperando mais alguém...' : `Jogar (${online} online)`}
         </button>
       )}
     </section>
   );
+}
+
+// Darts in flight, ice over whoever is frozen, and the reload notice.
+function drawDarts(context, game, me) {
+  const round = game.round;
+  if (!round) return;
+  const now = Date.now();
+  if (!round.winner) {
+    for (const dart of round.darts) {
+      const { x, y } = dartAt(dart, now);
+      context.strokeStyle = '#bdf3fb';
+      context.lineWidth = 5;
+      context.lineCap = 'round';
+      context.beginPath();
+      context.moveTo(x - dart.dx * 20, y - dart.dy * 20);
+      context.lineTo(x, y);
+      context.stroke();
+      circle(context, x, y, 6, '#fff');
+    }
+  }
+  const head = round.actors[round.snake];
+  for (const [id, actor] of Object.entries(round.actors)) {
+    if (!game.isFrozen(id) || round.eaten.includes(id)) continue;
+    const spot = predict(actor, id === round.snake ? SPEED.snake : SPEED.santa, now);
+    // Ice must not give away a Pini hidden from the snake.
+    if (round.snake === me && !round.winner && head && !seenBySnake(predict(head, SPEED.snake, now), spot, round.broken)) continue;
+    circle(context, spot.x, spot.y, 30, '#bdf3fb88');
+    label(context, '❄️', spot.x, spot.y - 28, 22);
+  }
+  if (game.chopping() !== null) {
+    const smashing = game.smashing();
+    if (smashing > 0) label(context, `💥 recarregando ${smashing}s`, 110, H - 16, 15);
+    else if (game.chopping()) label(context, '💥 Espaço destrói o arbusto', 110, H - 16, 15);
+  }
+  const wait = game.reloading();
+  if (wait !== null) label(context, wait > 0 ? `❄️ recarregando ${wait}s` : '❄️ pronto (Espaço)', 100, H - 16, 15);
 }
 
 function ground(context) {
@@ -162,6 +240,15 @@ function ground(context) {
     const [x, y] = [(i * 137.5) % W, (i * 271.3 + (i % 7) * 41) % H];
     if (i % 9 === 0) circle(context, x, y, 14 + (i % 4) * 6, '#6e5530aa');
     else circle(context, x, y, 2 + (i % 3), i % 2 ? '#738a3a' : '#4a5825');
+  }
+}
+
+// What is left of a destroyed bush.
+function drawStump(context, { x, y, r }) {
+  for (let i = 0; i < 12; i++) {
+    const angle = i * 2.4;
+    const distance = r * (0.25 + (i % 4) * 0.2);
+    circle(context, x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, 3 + (i % 3), i % 3 ? '#2f5a25' : '#6e4a24');
   }
 }
 
@@ -228,14 +315,14 @@ function draw(context, round, me, host, trail, pini) {
   const now = Date.now();
   if (trail.round !== round.id) Object.assign(trail, { round: round.id, points: [] });
 
-  BUSHES.forEach((bush) => drawBush(context, bush));
+  BUSHES.forEach((bush, i) => (round.broken.includes(i) ? drawStump(context, bush) : drawBush(context, bush)));
 
   for (const [id, actor] of Object.entries(round.actors)) {
     if (id === round.snake || round.eaten.includes(id)) continue;
     const { x, y } = predict(actor, SPEED.santa, now);
-    const inBush = bushAt({ x, y });
+    const inBush = bushAt({ x, y }, round.broken);
     // Hidden from the snake unless it is in that bush too; Pinis see each other faintly.
-    if (round.snake === me && !round.winner && !seenBySnake(predict(round.actors[me], SPEED.snake, now), { x, y })) continue;
+    if (round.snake === me && !round.winner && !seenBySnake(predict(round.actors[me], SPEED.snake, now), { x, y }, round.broken)) continue;
     context.globalAlpha = inBush ? 0.5 : 1;
     circle(context, x, y, 22, '#fff');
     if (pini.complete && pini.naturalWidth) context.drawImage(pini, x - 20, y - 20, 40, 40);

@@ -138,3 +138,79 @@ test('the host picks the length, and the clock stops when everyone is eaten', ()
   eaten.run(5000);
   for (const game of Object.values(eaten.games)) assert.equal(game.round.left, left);
 });
+
+// A round where the snake ('1') is out of the way and two Pinis stand in a line.
+function standoff() {
+  const set = table(['1', '2', '3']);
+  set.games['1'].start(names, 60000, { freeze: 2000, reload: 5000 });
+  set.run(COUNTDOWN);
+  const spots = { 1: [400, 560], 2: [200, 200], 3: [400, 200] };
+  for (const game of Object.values(set.games)) {
+    for (const [id, [x, y]] of Object.entries(spots)) game.round.actors[id] = { x, y, dx: 0, dy: 0, at: game.round.startsAt };
+  }
+  return set;
+}
+
+test('a dart freezes a Pini for a while, and reloading stops spam', () => {
+  const { games, run } = standoff();
+  run(16, (id) => (id === '2' ? { dx: 1, dy: 0 } : still));
+  assert.equal(games['2'].shoot(), true);
+  assert.equal(games['2'].shoot(), false, 'still reloading');
+  run(600);
+  for (const game of Object.values(games)) assert.equal(game.isFrozen('3'), true);
+  assert.equal(games['3'].shoot(), false, 'frozen players cannot shoot');
+  const x = games['3'].round.actors['3'].x;
+  run(500, (id) => (id === '3' ? { dx: 0, dy: 1 } : still));
+  assert.equal(games['3'].round.actors['3'].x, x);
+  assert.equal(games['3'].round.actors['3'].y, 200);
+  run(1500, (id) => (id === '3' ? { dx: 0, dy: 1 } : still));
+  assert.equal(games['1'].isFrozen('3'), false);
+  assert.ok(games['3'].round.actors['3'].y > 200, 'moves again');
+  run(3000);
+  assert.equal(games['2'].shoot(), true);
+});
+
+test('a frozen snake cannot move or bite, and cannot shoot', () => {
+  const { games, run } = standoff();
+  for (const game of Object.values(games)) game.round.actors['1'] = { x: 320, y: 200, dx: 0, dy: 0, at: game.round.startsAt + 0 };
+  assert.equal(games['1'].shoot(), false);
+  // The Pini at x=200 faces the middle, towards the snake.
+  games['2'].round.actors['2'] = { x: 120, y: 200, dx: 0, dy: 0, at: games['2'].round.startsAt };
+  run(16, (id) => (id === '2' ? { dx: 1, dy: 0 } : still));
+  games['1'].receive('shot', { round: games['1'].round.id, dart: { id: 'd', from: '2', x: 290, y: 200, dx: 1, dy: 0 } });
+  run(100);
+  assert.equal(games['1'].isFrozen('1'), true);
+  const { x } = games['1'].round.actors['1'];
+  games['1'].receive('move', { round: games['1'].round.id, id: '3', x: x + 20, y: 200, dx: 0, dy: 0 });
+  games['1'].tick({ dx: 1, dy: 0 });
+  assert.equal(games['1'].round.actors['1'].x, x);
+  assert.deepEqual(games['1'].round.eaten, []);
+});
+
+test('the snake destroys the bush it touches, and nobody can hide there again', () => {
+  const { games, run } = standoff();
+  const bush = BUSHES[0];
+  assert.equal(games['1'].chop(), false, 'no bush in reach');
+  games['1'].round.actors['1'] = { x: bush.x, y: bush.y, dx: 0, dy: 0, at: games['1'].round.startsAt + 16 };
+  assert.equal(games['2'].chop(), false, 'only the snake');
+  assert.equal(games['1'].chop(), true);
+  assert.equal(games['1'].chop(), false, 'already gone');
+  run(700);
+  for (const game of Object.values(games)) assert.deepEqual(game.round.broken, [0]);
+  assert.equal(bushAt(bush, games['2'].round.broken), undefined);
+  assert.equal(seenBySnake({ x: 400, y: 300 }, bush, games['1'].round.broken), true);
+});
+
+test('the snake has to reload between bushes', () => {
+  const { games, run } = standoff();
+  const snake = games['1'];
+  const goTo = (bush) => (snake.round.actors['1'] = { x: bush.x, y: bush.y, dx: 0, dy: 0, at: snake.round.startsAt + 1e9 });
+  goTo(BUSHES[0]);
+  assert.equal(snake.chop(), true);
+  goTo(BUSHES[1]);
+  assert.equal(snake.chop(), false, 'still reloading');
+  assert.equal(snake.smashing(), 5);
+  run(5100);
+  goTo(BUSHES[1]);
+  assert.equal(snake.chop(), true);
+});

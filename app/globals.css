@@ -35,3 +35,5 @@ main:has(.split) { max-width: none; }
 .stage .gear { position: absolute; top: 0.5rem; right: 0.5rem; padding: 0.35rem 0.5rem; background: #0008; }
 .settings { position: absolute; top: 3.5rem; right: 0.5rem; width: min(16rem, 80%); display: flex; flex-direction: column; gap: 0.7rem; padding: 1rem; border: 1px solid #8886; border-radius: 0.8rem; background: #121212f2; color: #fff; }
 .settings input { width: 100%; padding: 0; border: 0; accent-color: var(--accent); }
+.stage .fire { display: none; position: absolute; right: 0.5rem; bottom: 0.5rem; width: 3.6rem; height: 3.6rem; padding: 0; border-radius: 50%; background: #0b5f7acc; font-size: 1.4rem; touch-action: none; user-select: none; }
+@media (pointer: coarse) { .stage .fire { display: block; } }
