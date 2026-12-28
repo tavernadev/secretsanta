@@ -214,3 +214,38 @@ test('the snake has to reload between bushes', () => {
   goTo(BUSHES[1]);
   assert.equal(snake.chop(), true);
 });
+
+test('a power-up appears, protects the Pini that takes it, and wears off', () => {
+  const set = table(['1', '2']);
+  const { games, run } = set;
+  games['1'].start({ 1: 'Ana', 2: 'Bia' }, 60000, { every: 2000, shield: 3000 });
+  const away = (id) => (id === '1' ? { dx: 0, dy: -1 } : still); // keeps the snake out of the way
+  run(COUNTDOWN + 2100, away); // random() is 0, so it appears at the top left
+  const [item] = games['2'].round.items;
+  assert.deepEqual([item.x, item.y], [30, 50]);
+  const stand = () => {
+    for (const game of Object.values(games)) game.round.actors['2'] = { x: 30, y: 50, dx: 0, dy: 0, at: game.round.startsAt };
+  };
+  stand();
+  run(700, away);
+  assert.equal(games['2'].isShielded('2'), true);
+  assert.equal(games['2'].round.items.length, 0);
+  games['1'].round.every = 0; // no new one while the Pini stands there
+
+  // The snake sits on top of the Pini and cannot bite.
+  games['1'].round.actors['1'] = { x: 40, y: 50, dx: -1, dy: 0, at: games['1'].round.startsAt + 1e9 };
+  games['1'].tick(still);
+  assert.deepEqual(games['1'].round.eaten, []);
+  run(3000);
+  assert.equal(games['2'].isShielded('2'), false);
+});
+
+test('the snake destroys a power-up under its head', () => {
+  const { games, run } = table(['1', '2']);
+  games['1'].start({ 1: 'Ana', 2: 'Bia' }, 60000, { every: 2000 });
+  run(COUNTDOWN + 2100, (id) => (id === '1' ? { dx: 0, dy: -1 } : still));
+  games['1'].round.actors['1'] = { x: 30, y: 50, dx: -1, dy: 0, at: games['1'].round.startsAt + 1e9 };
+  assert.equal(games['1'].chop(), true);
+  assert.equal(games['2'].round.items.length, 0);
+  assert.deepEqual(games['1'].round.broken, []);
+});

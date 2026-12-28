@@ -30,6 +30,8 @@ export default function Arena({ slug, me, onPresence }) {
   const [freeze, setFreeze] = useState(2);
   const [reload, setReload] = useState(5);
   const [smash, setSmash] = useState(5);
+  const [every, setEvery] = useState(8);
+  const [shield, setShield] = useState(4);
   const [smashWait, setSmashWait] = useState(0);
   const [wait, setWait] = useState(null); // seconds to reload, null when there is no dart to shoot
   const shoot = useRef(() => {});
@@ -97,8 +99,9 @@ export default function Arena({ slug, me, onPresence }) {
     document.addEventListener('visibilitychange', visibility);
     active();
 
-    start.current = (length, ice, gun, bushes) =>
-      game.start(players, length * 1000, { freeze: ice * 1000, reload: gun * 1000, smash: bushes * 1000 });
+    // Everything comes from the settings in seconds; the game counts milliseconds.
+    start.current = (length, rules) =>
+      game.start(players, length * 1000, Object.fromEntries(Object.entries(rules).map(([name, value]) => [name, value * 1000])));
     shoot.current = () => game.shoot() || game.chop(); // Pinis shoot, the snake destroys bushes
 
     const held = new Set();
@@ -136,6 +139,8 @@ export default function Arena({ slug, me, onPresence }) {
     const trail = { round: null, points: [] };
     const pini = new Image();
     pini.src = '/pini.png';
+    const buff = new Image();
+    buff.src = '/buff.png';
     const context = element.getContext('2d');
     let frame = requestAnimationFrame(function loop() {
       let x = 0;
@@ -143,6 +148,7 @@ export default function Arena({ slug, me, onPresence }) {
       for (const code of held) { x += ARROWS[code][0]; y += ARROWS[code][1]; }
       game.tick(held.size ? direction(x, y) : drag);
       draw(context, game.round, id, me.admin, trail, pini);
+      drawItems(context, game, id, buff);
       drawDarts(context, game, id);
       setWait(game.reloading());
       setChop(game.chopping());
@@ -183,7 +189,7 @@ export default function Arena({ slug, me, onPresence }) {
           </button>
         )}
         {chop !== null && (
-          <button type="button" className="fire" aria-label="Destruir arbusto" disabled={!chop} onPointerDown={() => shoot.current()}>
+          <button type="button" className="fire" aria-label="Destruir" disabled={!chop} onPointerDown={() => shoot.current()}>
             {smashWait > 0 ? smashWait : '💥'}
           </button>
         )}
@@ -208,8 +214,16 @@ export default function Arena({ slug, me, onPresence }) {
                   <input type="range" min={2} max={15} value={reload} disabled={running} onChange={(e) => setReload(Number(e.target.value))} />
                 </label>
                 <label>
-                  Recarga da cobra (arbustos): {smash}s
+                  Recarga da cobra (destruir): {smash}s
                   <input type="range" min={1} max={15} value={smash} disabled={running} onChange={(e) => setSmash(Number(e.target.value))} />
+                </label>
+                <label>
+                  {every ? `Poder aparece a cada ${every}s` : 'Poderes desligados'}
+                  <input type="range" min={0} max={30} value={every} disabled={running} onChange={(e) => setEvery(Number(e.target.value))} />
+                </label>
+                <label>
+                  Invulnerável por: {shield}s
+                  <input type="range" min={1} max={10} value={shield} disabled={running} onChange={(e) => setShield(Number(e.target.value))} />
                 </label>
                 <button type="button" onClick={() => setSettings(false)}>OK</button>
               </div>
@@ -219,12 +233,37 @@ export default function Arena({ slug, me, onPresence }) {
       </div>
       <p>Setas ou WASD para andar, Espaço: Pinis atiram, a cobra destrói arbustos. No celular, arraste o dedo e toque no botão.</p>
       {me.admin && (
-        <button disabled={!connected || running || online < 2} onClick={() => start.current(seconds, freeze, reload, smash)}>
+        <button disabled={!connected || running || online < 2} onClick={() => start.current(seconds, { freeze, reload, smash, every, shield })}>
           {!connected ? 'Conectando...' : running ? 'Partida em andamento' : online < 2 ? 'Esperando mais alguém...' : `Jogar (${online} ativos)`}
         </button>
       )}
     </section>
   );
+}
+
+// Power-ups on the ground, and the time left above whoever is invulnerable.
+function drawItems(context, game, me, buff) {
+  const round = game.round;
+  if (!round || round.winner) return;
+  const now = Date.now();
+  const head = round.actors[round.snake] && predict(round.actors[round.snake], SPEED.snake, now);
+  const unseen = (spot) => round.snake === me && head && !seenBySnake(head, spot, round.broken);
+
+  for (const item of round.items) {
+    if (unseen(item)) continue;
+    // Faint inside a bush, like a hidden Pini.
+    context.globalAlpha = bushAt(item, round.broken) ? 0.6 : 1;
+    circle(context, item.x, item.y, 20 + Math.sin(now / 200) * 2, '#ffd23f');
+    if (buff.complete && buff.naturalWidth) context.drawImage(buff, item.x - 17, item.y - 17, 34, 34);
+    context.globalAlpha = 1;
+  }
+
+  for (const [id, actor] of Object.entries(round.actors)) {
+    if (!game.isShielded(id) || round.eaten.includes(id)) continue;
+    const spot = predict(actor, SPEED.santa, now);
+    if (unseen(spot)) continue;
+    label(context, `🛡️ ${game.shieldLeft(id)}s`, spot.x, spot.y - 34, 15);
+  }
 }
 
 // Darts in flight, ice over whoever is frozen, and the reload notice.
@@ -257,7 +296,7 @@ function drawDarts(context, game, me) {
   if (game.chopping() !== null) {
     const smashing = game.smashing();
     if (smashing > 0) label(context, `💥 recarregando ${smashing}s`, 110, H - 16, 15);
-    else if (game.chopping()) label(context, '💥 Espaço destrói o arbusto', 110, H - 16, 15);
+    else if (game.chopping()) label(context, '💥 Espaço destrói', 110, H - 16, 15);
   }
   const wait = game.reloading();
   if (wait !== null) label(context, wait > 0 ? `❄️ recarregando ${wait}s` : '❄️ pronto (Espaço)', 100, H - 16, 15);
@@ -355,7 +394,8 @@ function draw(context, round, me, host, trail, pini) {
     // Hidden from the snake unless it is in that bush too; Pinis see each other faintly.
     if (round.snake === me && !round.winner && !seenBySnake(predict(round.actors[me], SPEED.snake, now), { x, y }, round.broken)) continue;
     context.globalAlpha = inBush ? 0.5 : 1;
-    circle(context, x, y, 22, '#fff');
+    const golden = (round.shields[id] ?? 0) > now;
+    circle(context, x, y, golden ? 27 : 22, golden ? '#ffd23f' : '#fff');
     if (pini.complete && pini.naturalWidth) context.drawImage(pini, x - 20, y - 20, 40, 40);
     label(context, id === me ? 'VOCÊ' : round.names[id], x, y + 38);
     context.globalAlpha = 1;

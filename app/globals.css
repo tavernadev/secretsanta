@@ -39,3 +39,4 @@ main:has(.split) { max-width: none; }
 @media (pointer: coarse) { .stage .fire { display: block; } }
 .dot { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: #777; }
 .dot.on { background: #2ecc71; }
+.settings { max-height: calc(100% - 4.5rem); overflow-y: auto; }
