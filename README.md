@@ -11,3 +11,6 @@ The admin creates a group and shares its link (`/?group=...`). Each person adds 
 - `npm run db:reset` clears the draw and keeps the names.
 - `npm run db:cleanup` deletes every group and member (asks first).
 - On Vercel, set `DATABASE_URL` in the project's environment variables.
+
+## Minigame
+Snake Eat Pinis, shown next to the group. It needs `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (locally and on Vercel; redeploy after adding them).

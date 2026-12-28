@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createGroup, joinGroup, removeMember, runDraw } from './actions.js';
+import Arena from './arena.js';
 
 function useRun() {
   const [error, setError] = useState(null);
@@ -44,65 +45,116 @@ export function Create() {
   );
 }
 
-export function Room({ slug, name, people, drawn, me, pick, min }) {
+const COLUMNS = [
+  { key: 'deaths', icon: '💀', title: 'Mortes como Pini' },
+  { key: 'piniWins', icon: '🐨', title: 'Vitórias como Pini' },
+  { key: 'snakeWins', icon: '🐍', title: 'Vitórias como cobra' },
+];
+
+function Leaderboard({ people, me }) {
+  const wins = (p) => p.piniWins + p.snakeWins;
+  const ranking = [...people].sort((a, b) => wins(b) - wins(a) || a.deaths - b.deaths || a.name.localeCompare(b.name));
+  return (
+    <section className="board">
+      <h3>🏆 Placar</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Jogador</th>
+            {COLUMNS.map((c) => (
+              <th key={c.key} title={c.title} aria-label={c.title}>{c.icon}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ranking.map((p) => (
+            <tr key={p.id} className={p.id === me.id ? 'you' : undefined}>
+              <td>{p.name}</td>
+              {COLUMNS.map((c) => (
+                <td key={c.key}>{p[c.key]}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>{COLUMNS.map((c) => `${c.icon} ${c.title}`).join(' · ')}</p>
+    </section>
+  );
+}
+
+export function Room({ slug, name, people, drawn, me, pick, min, header }) {
   const [myName, setMyName] = useState('');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const { busy, run, error } = useRun();
   useEffect(() => setLink(window.location.href), []);
 
+  // Every 30s, fetch the group again and update the page in place (the game keeps running).
+  // Nothing changes after the draw, so it stops there.
+  const router = useRouter();
+  useEffect(() => {
+    if (drawn) return;
+    const timer = setInterval(() => router.refresh(), 30000);
+    return () => clearInterval(timer);
+  }, [drawn, router]);
+
   const copy = () => navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {});
 
   return (
-    <>
-      <h2>{name}</h2>
+    <div className={me ? 'split' : undefined}>
+      <aside>
+        {header}
+        <h2>{name}</h2>
 
-      {drawn && me && (
-        <section className="card">
-          <p>{me.name}, você tirou:</p>
-          <p className="result">{pick}</p>
-        </section>
-      )}
-      {drawn && !me && <p>O sorteio já foi feito. Abra o link no mesmo navegador em que você entrou.</p>}
+        {drawn && me && (
+          <section className="card">
+            <p>{me.name}, você tirou:</p>
+            <p className="result">{pick}</p>
+          </section>
+        )}
+        {drawn && !me && <p>O sorteio já foi feito. Abra o link no mesmo navegador em que você entrou.</p>}
 
-      {!drawn && !me && (
-        <form onSubmit={submit(() => run(() => joinGroup(slug, myName)))}>
-          <input value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="Seu nome" maxLength={40} />
-          <button disabled={busy}>Entrar</button>
-        </form>
-      )}
-      {!drawn && me && <p>Você entrou como <b>{me.name}</b>. Depois do sorteio, atualize esta página.</p>}
-      {error}
+        {!drawn && !me && (
+          <form onSubmit={submit(() => run(() => joinGroup(slug, myName)))}>
+            <input value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="Seu nome" maxLength={40} />
+            <button disabled={busy}>Entrar</button>
+          </form>
+        )}
+        {!drawn && me && <p>Você entrou como <b>{me.name}</b>. O resultado aparece aqui depois do sorteio.</p>}
+        {error}
 
-      {!drawn && me?.admin && (
-        <form onSubmit={submit(copy)}>
-          <input readOnly value={link} aria-label="Link do grupo" onFocus={(e) => e.target.select()} />
-          <button>{copied ? 'Copiado!' : 'Copiar link'}</button>
-        </form>
-      )}
+        {!drawn && me?.admin && (
+          <form onSubmit={submit(copy)}>
+            <input readOnly value={link} aria-label="Link do grupo" onFocus={(e) => e.target.select()} />
+            <button>{copied ? 'Copiado!' : 'Copiar link'}</button>
+          </form>
+        )}
 
-      <h3>Quem está no grupo ({people.length})</h3>
-      <ul>
-        {people.map((p) => (
-          <li key={p.id}>
-            <span>{p.name}</span>
-            {!drawn && me?.admin && p.id !== me.id && (
-              <button className="secondary" disabled={busy} onClick={() => run(() => removeMember(slug, p.id))}>
-                Remover
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+        <h3>Quem está no grupo ({people.length})</h3>
+        <ul>
+          {people.map((p) => (
+            <li key={p.id}>
+              <span>{p.name}</span>
+              {!drawn && me?.admin && p.id !== me.id && (
+                <button className="secondary" disabled={busy} onClick={() => run(() => removeMember(slug, p.id))}>
+                  Remover
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
 
-      {!drawn && me?.admin && (
-        <button
-          disabled={busy || people.length < min}
-          onClick={() => { if (window.confirm('Sortear agora? Ninguém mais poderá entrar.')) run(() => runDraw(slug)); }}
-        >
-          Sortear ({people.length} pessoas)
-        </button>
-      )}
-    </>
+        {!drawn && me?.admin && (
+          <button
+            disabled={busy || people.length < min}
+            onClick={() => { if (window.confirm('Sortear agora? Ninguém mais poderá entrar.')) run(() => runDraw(slug)); }}
+          >
+            Sortear ({people.length} pessoas)
+          </button>
+        )}
+      </aside>
+      {me && <Arena slug={slug} me={me} />}
+      {me && <Leaderboard people={people} me={me} />}
+    </div>
   );
 }

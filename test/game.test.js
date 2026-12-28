@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { cleanup } from '../lib/cleanup.js';
 import { drawPairs } from '../lib/draw.js';
-import { createGroup, getGroup, joinGroup, removeMember, runDraw } from '../lib/game.js';
+import { createGroup, getGroup, joinGroup, recordRound, removeMember, runDraw } from '../lib/game.js';
 
 test('nobody draws themselves and everyone is drawn once', () => {
   for (let n = 3; n <= 20; n++) {
@@ -63,6 +63,14 @@ test('a group from creation to picks, against the real schema', async () => {
   assert.ok(!JSON.stringify(stranger).includes(bia.token));
   assert.ok((await joinGroup(sql, admin.slug, 'Late')).error);
   assert.equal((await getGroup(sql, 'outro')).drawn, false);
+  const ids = (await getGroup(sql, admin.slug)).people.map((p) => p.id); // Ana, Bia, Caio
+  assert.equal(await recordRound(sql, admin.slug, 'stranger', ids, ids), false);
+  assert.equal(await recordRound(sql, admin.slug, admin.token, ids, [ids[1]]), true);
+  const score = async () => (await getGroup(sql, admin.slug)).people.map((p) => [p.deaths, p.piniWins, p.snakeWins]);
+  // Time ran out: Bia was eaten, Caio survived, the snake (Ana) did not win.
+  assert.deepEqual(await score(), [[0, 0, 0], [1, 0, 0], [0, 1, 0]]);
+  await recordRound(sql, admin.slug, admin.token, ids, [ids[1], ids[2]]);
+  assert.deepEqual(await score(), [[0, 0, 1], [2, 0, 0], [1, 1, 0]]);
   await cleanup(sql);
   assert.equal(await getGroup(sql, admin.slug), null);
   assert.equal((await sql`select count(*)::int as n from members`)[0].n, 0);

@@ -7,27 +7,27 @@ export const dynamic = 'force-dynamic';
 
 export default async function Page({ searchParams }) {
   const slug = slugify((await searchParams).group);
+  const header = (
+    <>
+      <img className="logo" src="/santa.png" alt="Los Danados" width={180} height={180} />
+      <h1>Secret Santa dos Danados</h1>
+    </>
+  );
   let content;
   if (!slug) {
-    content = <Create />;
+    content = <>{header}<Create /></>;
   } else {
     try {
       const group = await getGroup(db(), slug, (await cookies()).get(`ssd_${slug}`)?.value);
       content = group ? (
-        <Room key={slug} {...group} min={MIN_PEOPLE} />
+        <Room key={slug} {...group} min={MIN_PEOPLE} header={header} />
       ) : (
-        <p>Esse grupo não existe. <a href="/">Criar um grupo</a></p>
+        <>{header}<p>Esse grupo não existe. <a href="/">Criar um grupo</a></p></>
       );
     } catch (error) {
       console.error(error);
-      content = <p className="error">Não consegui conectar ao banco de dados.</p>;
+      content = <>{header}<p className="error">Não consegui conectar ao banco de dados.</p></>;
     }
   }
-  return (
-    <main>
-      <img className="logo" src="/santa.png" alt="Los Danados" width={180} height={180} />
-      <h1>Secret Santa dos Danados</h1>
-      {content}
-    </main>
-  );
+  return <main>{content}</main>;
 }
