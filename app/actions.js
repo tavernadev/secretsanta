@@ -46,8 +46,8 @@ export async function runDraw(slug) {
   return result.error ?? null;
 }
 
-export async function recordRound(slug, players, eaten) {
+export async function recordRound(slug, snake, players, eaten, snakeCanWin) {
   const slugged = game.slugify(slug);
-  await game.recordRound(db(), slugged, await tokenFor(slugged), players.map(Number), eaten.map(Number));
+  await game.recordRound(db(), slugged, await tokenFor(slugged), Number(snake), players.map(Number), eaten.map(Number), Boolean(snakeCanWin));
   revalidatePath('/');
 }

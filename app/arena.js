@@ -52,13 +52,14 @@ export default function Arena({ slug, me, onPresence }) {
       channel.on('broadcast', { event }, ({ payload }) => game.receive(event, payload));
     }
     channel.on('broadcast', { event: 'score' }, () => router.refresh());
-    // The snake's browser saves the points once per round, then tells the others.
+    // The referee's browser saves the points once per round, then tells the others.
     let saved = null;
     const save = async (round) => {
-      if (!round || round.snake !== id || round.id === saved || !['snake', 'santas'].includes(round.winner)) return;
+      if (!round || !game.isReferee() || round.id === saved || !['snake', 'santas'].includes(round.winner)) return;
       saved = round.id;
       try {
-        await recordRound(slug, Object.keys(round.names), round.eaten);
+        // An absent snake's autopilot earns it no win.
+        await recordRound(slug, round.snake, Object.keys(round.names), round.eaten, !round.away);
         channel.send({ type: 'broadcast', event: 'score', payload: {} });
       } catch (error) {
         console.error(error);

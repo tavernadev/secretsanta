@@ -9,6 +9,7 @@ function table(ids) {
   let time = 1000;
   const games = {};
   const sent = [];
+  const gone = new Set(); // players who closed or hid the tab
   for (const me of ids) {
     games[me] = createGame({
       me,
@@ -16,17 +17,17 @@ function table(ids) {
       random: () => 0, // the first player is the snake
       send: (event, data) => {
         sent.push(event);
-        for (const other of ids) if (other !== me) games[other].receive(event, structuredClone(data));
+        for (const other of ids) if (other !== me && !gone.has(other)) games[other].receive(event, structuredClone(data));
       },
     });
   }
   const run = (ms, input = () => still) => {
     for (let t = 0; t < ms; t += 16) {
       time += 16;
-      for (const id of ids) games[id].tick(input(id, games[id].round));
+      for (const id of ids) if (!gone.has(id)) games[id].tick(input(id, games[id].round));
     }
   };
-  return { games, run, sent };
+  return { games, run, sent, gone };
 }
 const names = { 1: 'Ana', 2: 'Bia', 3: 'Caio' };
 const chase = (id, round) => {
@@ -248,4 +249,47 @@ test('the snake destroys a power-up under its head', () => {
   assert.equal(games['1'].chop(), true);
   assert.equal(games['2'].round.items.length, 0);
   assert.deepEqual(games['1'].round.broken, []);
+});
+
+test('the round carries on to the end when the snake player leaves', () => {
+  const { games, run, gone } = table(['1', '2', '3']);
+  games['1'].start(names, 20000);
+  run(COUNTDOWN + 1000, (id) => (id === '1' ? { dx: 0, dy: -1 } : still));
+  gone.add('1');
+  run(3000);
+  assert.equal(games['2'].isReferee(), true);
+  assert.equal(games['3'].round.referee, '2');
+  assert.equal(games['3'].round.away, true);
+  const before = { ...games['3'].round.actors['1'] };
+  run(1000);
+  assert.notDeepEqual(games['3'].round.actors['1'], before, 'the absent snake keeps moving');
+  run(20000);
+  for (const id of ['2', '3']) assert.ok(['snake', 'santas'].includes(games[id].round.winner), games[id].round.winner);
+  assert.equal(games['2'].round.winner, games['3'].round.winner);
+});
+
+test('a snake player who comes back steers again', () => {
+  const { games, run, gone } = table(['1', '2']);
+  games['1'].start({ 1: 'Ana', 2: 'Bia' }, 60000, {});
+  const up = (id) => (id === '1' ? { dx: 0, dy: -1 } : still);
+  run(COUNTDOWN + 1000, up);
+  gone.add('1');
+  run(2500);
+  assert.equal(games['2'].round.away, true);
+  gone.delete('1');
+  run(100, (id) => (id === '1' ? { dx: -1, dy: 0 } : still));
+  // It missed the messages while away, and catches up with the next heartbeat.
+  run(1000, (id) => (id === '1' ? { dx: -1, dy: 0 } : still));
+  assert.equal(games['2'].round.away, false);
+  assert.equal(games['1'].round.referee, '2');
+});
+
+test('a Pini leaving changes nothing for the others', () => {
+  const { games, run, gone } = table(['1', '2', '3']);
+  games['1'].start(names, 10000);
+  run(COUNTDOWN + 500, (id) => (id === '1' ? { dx: 0, dy: -1 } : still));
+  gone.add('3');
+  run(10000, (id) => (id === '1' ? { dx: 0, dy: -1 } : still));
+  assert.equal(games['2'].round.winner, 'santas');
+  assert.equal(games['1'].round.referee, '1');
 });

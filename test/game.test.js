@@ -64,12 +64,13 @@ test('a group from creation to picks, against the real schema', async () => {
   assert.ok((await joinGroup(sql, admin.slug, 'Late')).error);
   assert.equal((await getGroup(sql, 'outro')).drawn, false);
   const ids = (await getGroup(sql, admin.slug)).people.map((p) => p.id); // Ana, Bia, Caio
-  assert.equal(await recordRound(sql, admin.slug, 'stranger', ids, ids), false);
-  assert.equal(await recordRound(sql, admin.slug, admin.token, ids, [ids[1]]), true);
+  assert.equal(await recordRound(sql, admin.slug, 'stranger', ids[0], ids, ids), false);
+  assert.equal(await recordRound(sql, admin.slug, admin.token, ids[0], ids, [ids[1]]), true);
   const score = async () => (await getGroup(sql, admin.slug)).people.map((p) => [p.deaths, p.piniWins, p.snakeWins]);
   // Time ran out: Bia was eaten, Caio survived, the snake (Ana) did not win.
   assert.deepEqual(await score(), [[0, 0, 0], [1, 0, 0], [0, 1, 0]]);
-  await recordRound(sql, admin.slug, admin.token, ids, [ids[1], ids[2]]);
+  // Reported by a Pini who took over as referee.
+  await recordRound(sql, admin.slug, bia.token, ids[0], ids, [ids[1], ids[2]]);
   assert.deepEqual(await score(), [[0, 0, 1], [2, 0, 0], [1, 1, 0]]);
   await cleanup(sql);
   assert.equal(await getGroup(sql, admin.slug), null);
