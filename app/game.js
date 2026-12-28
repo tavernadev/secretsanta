@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import { createGroup, joinGroup, removeMember, runDraw } from './actions.js';
 
 function useRun() {
@@ -26,8 +27,14 @@ export function Create() {
   const [group, setGroup] = useState('');
   const [name, setName] = useState('');
   const { busy, run, error } = useRun();
+  const router = useRouter();
+  const create = async () => {
+    const made = await createGroup(group, name);
+    if (made.error) return made.error;
+    router.push(`/?group=${made.slug}`);
+  };
   return (
-    <form className="stack" onSubmit={submit(() => run(() => createGroup(group, name)))}>
+    <form className="stack" onSubmit={submit(() => run(create))}>
       <p>Crie um grupo e mande o link para a galera.</p>
       <input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Nome do grupo" maxLength={40} />
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" maxLength={40} />

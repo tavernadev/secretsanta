@@ -2,7 +2,6 @@
 
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
-import { redirect } from 'next/navigation';
 import { db } from '../lib/db.js';
 import * as game from '../lib/game.js';
 
@@ -20,9 +19,9 @@ const tokenFor = async (slug) => (await cookies()).get(`ssd_${slug}`)?.value;
 
 export async function createGroup(groupName, adminName) {
   const made = await game.createGroup(db(), groupName, adminName);
-  if (made.error) return made.error;
+  if (made.error) return { error: made.error };
   await remember(made.slug, made.token);
-  redirect(`/?group=${made.slug}`);
+  return { slug: made.slug };
 }
 
 export async function joinGroup(slug, name) {
