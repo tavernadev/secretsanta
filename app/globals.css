@@ -1,0 +1,21 @@
+:root { color-scheme: light dark; --accent: #b3261e; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; }
+main { max-width: 26rem; margin: 0 auto; padding: 2rem 1rem; text-align: center; }
+h1 { font-size: 1.6rem; }
+form, li { display: flex; gap: 0.5rem; align-items: center; }
+ul { list-style: none; padding: 0; }
+li { margin: 0.5rem 0; }
+li span, input { flex: 1; text-align: left; }
+input, button { font: inherit; padding: 0.7rem 0.9rem; border-radius: 0.5rem; }
+input { border: 1px solid #8886; min-width: 0; }
+button { border: 0; background: var(--accent); color: white; cursor: pointer; }
+button.secondary { background: #8883; color: inherit; }
+button:disabled { opacity: 0.5; cursor: default; }
+.card { border: 1px solid #8886; border-radius: 0.8rem; padding: 1.5rem; }
+.card button { margin: 0.25rem; }
+.result { font-size: 2rem; font-weight: 700; }
+.error { color: var(--accent); }
+.stack { flex-direction: column; align-items: stretch; }
+.stack input { flex: none; }
+.logo { max-width: 60%; height: auto; }

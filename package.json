@@ -1,0 +1,23 @@
+{
+  "name": "secret-santa-dos-danados",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --test",
+    "db:setup": "node --env-file=.env.local scripts/db.js setup",
+    "db:reset": "node --env-file=.env.local scripts/db.js reset",
+    "db:cleanup": "node --env-file=.env.local scripts/db.js cleanup"
+  },
+  "dependencies": {
+    "next": "^16.5.3",
+    "postgres": "^4.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4"
+  }
+}
