@@ -19,7 +19,9 @@ function direction(x, y) {
   return length ? { dx: x / length, dy: y / length } : { dx: 0, dy: 0 };
 }
 
-export default function Arena({ slug, me }) {
+const AWAY_AFTER = 2 * 60 * 1000; // no key, mouse or touch for this long counts as away
+
+export default function Arena({ slug, me, onPresence }) {
   const canvas = useRef(null);
   const start = useRef(() => {});
   const router = useRouter();
@@ -62,13 +64,39 @@ export default function Arena({ slug, me }) {
     };
     channel
       .on('presence', { event: 'sync' }, () => {
-        players = Object.fromEntries(Object.entries(channel.presenceState()).map(([key, [first]]) => [key, first.name]));
+        const state = Object.entries(channel.presenceState());
+        // Active (green) if any of this person's tabs is being used. Only they join a round.
+        const active = state.map(([key, tabs]) => [key, tabs.some((tab) => !tab.away)]);
+        players = Object.fromEntries(state.filter((_, i) => active[i][1]).map(([key, [first]]) => [key, first.name]));
         setOnline(Object.keys(players).length);
+        onPresence(Object.fromEntries(active));
       })
       .subscribe((status) => {
         setConnected(status === 'SUBSCRIBED');
-        if (status === 'SUBSCRIBED') channel.track({ name: me.name });
+        if (status === 'SUBSCRIBED') {
+          away = document.hidden;
+          channel.track({ name: me.name, away });
+        }
       });
+    // Tell the others when this player leaves the tab or stops touching anything, and when they return.
+    let away = false;
+    let idle;
+    const setAway = (value) => {
+      if (value === away) return;
+      away = value;
+      channel.track({ name: me.name, away });
+    };
+    const active = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => setAway(true), AWAY_AFTER);
+      if (!document.hidden) setAway(false);
+    };
+    const visibility = () => (document.hidden ? setAway(true) : active());
+    const signs = ['keydown', 'pointerdown', 'pointermove'];
+    signs.forEach((sign) => window.addEventListener(sign, active));
+    document.addEventListener('visibilitychange', visibility);
+    active();
+
     start.current = (length, ice, gun, bushes) =>
       game.start(players, length * 1000, { freeze: ice * 1000, reload: gun * 1000, smash: bushes * 1000 });
     shoot.current = () => game.shoot() || game.chop(); // Pinis shoot, the snake destroys bushes
@@ -126,6 +154,9 @@ export default function Arena({ slug, me }) {
 
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(idle);
+      signs.forEach((sign) => window.removeEventListener(sign, active));
+      document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('keydown', key);
       window.removeEventListener('keyup', key);
       window.removeEventListener('blur', blur);
@@ -135,7 +166,7 @@ export default function Arena({ slug, me }) {
       element.removeEventListener('pointercancel', up);
       client.removeChannel(channel);
     };
-  }, [slug, me.id, me.name, me.admin, router]);
+  }, [slug, me.id, me.name, me.admin, router, onPresence]);
 
   if (!SUPABASE_URL || !KEY) {
     return <section className="arena"><p>O minigame ainda não foi configurado.</p></section>;
@@ -189,7 +220,7 @@ export default function Arena({ slug, me }) {
       <p>Setas ou WASD para andar, Espaço: Pinis atiram, a cobra destrói arbustos. No celular, arraste o dedo e toque no botão.</p>
       {me.admin && (
         <button disabled={!connected || running || online < 2} onClick={() => start.current(seconds, freeze, reload, smash)}>
-          {!connected ? 'Conectando...' : running ? 'Partida em andamento' : online < 2 ? 'Esperando mais alguém...' : `Jogar (${online} online)`}
+          {!connected ? 'Conectando...' : running ? 'Partida em andamento' : online < 2 ? 'Esperando mais alguém...' : `Jogar (${online} ativos)`}
         </button>
       )}
     </section>

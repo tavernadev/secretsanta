@@ -86,6 +86,7 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
   const [myName, setMyName] = useState('');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
+  const [presence, setPresence] = useState({}); // member id -> true if active, false if away
   const { busy, run, error } = useRun();
   useEffect(() => setLink(window.location.href), []);
 
@@ -134,6 +135,12 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
         <ul>
           {people.map((p) => (
             <li key={p.id}>
+              {me && (
+                <i
+                  className={presence[p.id] ? 'dot on' : 'dot'}
+                  title={presence[p.id] ? 'Online' : p.id in presence ? 'Ausente' : 'Offline'}
+                />
+              )}
               <span>{p.name}</span>
               {!drawn && me?.admin && p.id !== me.id && (
                 <button className="secondary" disabled={busy} onClick={() => run(() => removeMember(slug, p.id))}>
@@ -153,7 +160,7 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
           </button>
         )}
       </aside>
-      {me && <Arena slug={slug} me={me} />}
+      {me && <Arena slug={slug} me={me} onPresence={setPresence} />}
       {me && <Leaderboard people={people} me={me} />}
     </div>
   );

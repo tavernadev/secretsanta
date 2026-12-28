@@ -37,3 +37,5 @@ main:has(.split) { max-width: none; }
 .settings input { width: 100%; padding: 0; border: 0; accent-color: var(--accent); }
 .stage .fire { display: none; position: absolute; right: 0.5rem; bottom: 0.5rem; width: 3.6rem; height: 3.6rem; padding: 0; border-radius: 50%; background: #0b5f7acc; font-size: 1.4rem; touch-action: none; user-select: none; }
 @media (pointer: coarse) { .stage .fire { display: block; } }
+.dot { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: #777; }
+.dot.on { background: #2ecc71; }
