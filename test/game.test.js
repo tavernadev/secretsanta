@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { cleanup } from '../lib/cleanup.js';
 import { drawPairs } from '../lib/draw.js';
-import { createGroup, getGroup, joinGroup, recordRound, removeMember, runDraw } from '../lib/game.js';
+import { createGroup, getGroup, joinGroup, recordRound, removeMember, runDraw, setSteam, steamProfile } from '../lib/game.js';
 
 test('nobody draws themselves and everyone is drawn once', () => {
   for (let n = 3; n <= 20; n++) {
@@ -15,6 +15,16 @@ test('nobody draws themselves and everyone is drawn once', () => {
       assert.equal(new Set(pairs.map(([a]) => a)).size, n);
       assert.equal(new Set(pairs.map(([, b]) => b)).size, n);
     }
+  }
+});
+
+const STEAM = 'https://steamcommunity.com/id/someone/';
+
+test('only Steam profile links are accepted', () => {
+  assert.equal(steamProfile(' steamcommunity.com/id/some_one?l=x '), 'https://steamcommunity.com/id/some_one/');
+  assert.equal(steamProfile('https://www.steamcommunity.com/profiles/76561197960287930/'), 'https://steamcommunity.com/profiles/76561197960287930/');
+  for (const bad of ['', 'someone', 'https://example.com/id/x1', 'https://steamcommunity.com.evil.test/id/x1', 'javascript:alert(1)']) {
+    assert.equal(steamProfile(bad), null, bad);
   }
 });
 
@@ -32,16 +42,16 @@ test('a group from creation to picks, against the real schema', async () => {
   await pg.exec(schema); // running setup twice is safe
   const sql = wrap(pg);
 
-  const admin = await createGroup(sql, 'Los Danados', 'Ana');
+  const admin = await createGroup(sql, 'Los Danados', 'Ana', STEAM);
   assert.equal(admin.slug, 'los-danados');
-  assert.ok((await createGroup(sql, 'los danados', 'X')).error);
-  const other = await createGroup(sql, 'Outro', 'Ana');
+  assert.ok((await createGroup(sql, 'los danados', 'X', STEAM)).error);
+  const other = await createGroup(sql, 'Outro', 'Ana', STEAM);
 
-  const bia = await joinGroup(sql, admin.slug, 'Bia');
-  assert.ok((await joinGroup(sql, admin.slug, 'bia')).error);
+  const bia = await joinGroup(sql, admin.slug, 'Bia', STEAM);
+  assert.ok((await joinGroup(sql, admin.slug, 'bia', STEAM)).error);
   assert.ok((await runDraw(sql, admin.slug, admin.token)).error, 'two people are not enough');
-  const caio = await joinGroup(sql, admin.slug, 'Caio');
-  await joinGroup(sql, admin.slug, 'Extra');
+  const caio = await joinGroup(sql, admin.slug, 'Caio', STEAM);
+  await joinGroup(sql, admin.slug, 'Extra', STEAM);
 
   const extra = (await getGroup(sql, admin.slug)).people.find((p) => p.name === 'Extra');
   assert.ok((await removeMember(sql, admin.slug, bia.token, extra.id)).error, 'only the admin removes');
@@ -50,18 +60,24 @@ test('a group from creation to picks, against the real schema', async () => {
   assert.deepEqual(await removeMember(sql, admin.slug, admin.token, extra.id), {});
   assert.deepEqual(await runDraw(sql, admin.slug, admin.token), {});
 
+  assert.ok((await joinGroup(sql, admin.slug, 'Semlink', '')).error);
+  assert.ok((await setSteam(sql, admin.slug, bia.token, 'nope')).error);
+  assert.deepEqual(await setSteam(sql, admin.slug, bia.token, 'steamcommunity.com/id/bia99'), {});
+  assert.equal((await getGroup(sql, admin.slug, bia.token)).me.steam, 'https://steamcommunity.com/id/bia99/');
+
   const picks = [];
   for (const { token } of [admin, bia, caio]) {
     const view = await getGroup(sql, admin.slug, token);
-    assert.notEqual(view.pick, view.me.name);
-    picks.push(view.pick);
+    assert.notEqual(view.pick.name, view.me.name);
+    assert.equal(view.pick.steam, view.pick.name === 'Bia' ? 'https://steamcommunity.com/id/bia99/' : STEAM);
+    picks.push(view.pick.name);
   }
   assert.deepEqual(picks.sort(), ['Ana', 'Bia', 'Caio']);
 
   const stranger = await getGroup(sql, admin.slug);
   assert.equal(stranger.pick, null);
   assert.ok(!JSON.stringify(stranger).includes(bia.token));
-  assert.ok((await joinGroup(sql, admin.slug, 'Late')).error);
+  assert.ok((await joinGroup(sql, admin.slug, 'Late', STEAM)).error);
   assert.equal((await getGroup(sql, 'outro')).drawn, false);
   const ids = (await getGroup(sql, admin.slug)).people.map((p) => p.id); // Ana, Bia, Caio
   assert.equal(await recordRound(sql, admin.slug, 'stranger', ids[0], ids, ids), false);

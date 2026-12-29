@@ -55,3 +55,4 @@ main:has(.split) { padding-block: 0.5rem; }
 .split li button { padding-block: 0.35rem; }
 .arena button { padding-block: 0.5rem; }
 @media (min-width: 801px) { .stage { width: min(100%, max(20rem, (100vh - 12.5rem) * 4 / 3)); } }
+.steam { display: block; color: #16d3ea; overflow-wrap: anywhere; }

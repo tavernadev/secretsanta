@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { createGroup, joinGroup, removeMember, runDraw } from './actions.js';
+import { createGroup, joinGroup, removeMember, runDraw, setSteam } from './actions.js';
 import Arena from './arena.js';
 
 function useRun() {
@@ -24,21 +24,37 @@ const submit = (action) => (event) => {
   action();
 };
 
+function SteamInput({ value, onChange }) {
+  return (
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder="Link do seu perfil Steam"
+      aria-label="Link do seu perfil Steam"
+      maxLength={200}
+      inputMode="url"
+      required
+    />
+  );
+}
+
 export function Create() {
   const [group, setGroup] = useState('');
   const [name, setName] = useState('');
+  const [steam, setProfile] = useState('');
   const { busy, run, error } = useRun();
   const router = useRouter();
   const create = async () => {
-    const made = await createGroup(group, name);
+    const made = await createGroup(group, name, steam);
     if (made.error) return made.error;
     router.push(`/?group=${made.slug}`);
   };
   return (
     <form className="stack" onSubmit={submit(() => run(create))}>
       <p>Crie um grupo e mande o link para a galera.</p>
-      <input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Nome do grupo" maxLength={40} />
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" maxLength={40} />
+      <input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Nome do grupo" maxLength={40} required />
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" maxLength={40} required />
+      <SteamInput value={steam} onChange={setProfile} />
       <button disabled={busy}>Criar grupo</button>
       {error}
     </form>
@@ -84,6 +100,7 @@ function Leaderboard({ people, me }) {
 
 export function Room({ slug, name, people, drawn, me, pick, min, header }) {
   const [myName, setMyName] = useState('');
+  const [steam, setProfile] = useState('');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const [presence, setPresence] = useState({}); // member id -> true if active, false if away
@@ -119,18 +136,33 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
         {drawn && me && (
           <section className="card">
             <p>{me.name}, você tirou:</p>
-            <p className="result">{pick}</p>
+            <p className="result">{pick?.name}</p>
+          {pick?.steam ? (
+            <a className="steam" href={pick.steam} target="_blank" rel="noopener noreferrer">
+              {pick.steam}
+            </a>
+          ) : (
+            <p>Essa pessoa ainda não colocou o perfil Steam.</p>
+          )}
           </section>
         )}
         {drawn && !me && <p>O sorteio já foi feito. Abra o link no mesmo navegador em que você entrou.</p>}
 
         {!drawn && !me && (
-          <form onSubmit={submit(() => run(() => joinGroup(slug, myName)))}>
-            <input value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="Seu nome" maxLength={40} />
-            <button disabled={busy}>Entrar</button>
-          </form>
-        )}
-        {!drawn && me && <p>Você entrou como <b>{me.name}</b>. O resultado aparece aqui depois do sorteio.</p>}
+        <form className="stack" onSubmit={submit(() => run(() => joinGroup(slug, myName, steam)))}>
+          <input value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="Seu nome" maxLength={40} required />
+          <SteamInput value={steam} onChange={setProfile} />
+          <button disabled={busy}>Entrar</button>
+        </form>
+      )}
+      {me && !me.steam && (
+        <form className="stack" onSubmit={submit(() => run(() => setSteam(slug, steam)))}>
+          <p>Falta o seu perfil Steam, para quem te tirar.</p>
+          <SteamInput value={steam} onChange={setProfile} />
+          <button disabled={busy}>Salvar</button>
+        </form>
+      )}
+      {!drawn && me && <p>Você entrou como <b>{me.name}</b>. O resultado aparece aqui depois do sorteio.</p>}
         {error}
 
         {!drawn && me?.admin && (

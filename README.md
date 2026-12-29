@@ -1,6 +1,6 @@
 # Secret Santa dos Danados (SSD)
 
-The admin creates a group and shares its link (`/?group=...`). Each person adds their own name, the admin draws, and each person refreshes to see only their own pick. A browser cookie remembers who is who, so use the same browser.
+The admin creates a group and shares its link (`/?group=...`). Each person adds their own name and Steam profile link, the admin draws, and each person refreshes to see only their own pick. A browser cookie remembers who is who, so use the same browser.
 
 1. `npm install`
 2. Put the Supabase "Transaction pooler" connection string in `.env.local` (see `.env.example`).

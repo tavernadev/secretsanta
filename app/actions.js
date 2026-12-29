@@ -17,19 +17,26 @@ async function remember(slug, token) {
 
 const tokenFor = async (slug) => (await cookies()).get(`ssd_${slug}`)?.value;
 
-export async function createGroup(groupName, adminName) {
-  const made = await game.createGroup(db(), groupName, adminName);
+export async function createGroup(groupName, adminName, steam) {
+  const made = await game.createGroup(db(), groupName, adminName, steam);
   if (made.error) return { error: made.error };
   await remember(made.slug, made.token);
   return { slug: made.slug };
 }
 
-export async function joinGroup(slug, name) {
+export async function joinGroup(slug, name, steam) {
   const slugged = game.slugify(slug);
-  const joined = await game.joinGroup(db(), slugged, name);
+  const joined = await game.joinGroup(db(), slugged, name, steam);
   if (joined.token) await remember(slugged, joined.token);
   revalidatePath('/');
   return joined.error ?? null;
+}
+
+export async function setSteam(slug, steam) {
+  const slugged = game.slugify(slug);
+  const result = await game.setSteam(db(), slugged, await tokenFor(slugged), steam);
+  revalidatePath('/');
+  return result.error ?? null;
 }
 
 export async function removeMember(slug, id) {
