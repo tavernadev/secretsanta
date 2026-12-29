@@ -15,7 +15,7 @@ export default async function Page({ searchParams }) {
   );
   let content;
   if (!slug) {
-    content = <>{header}<Create /></>;
+    content = <Create header={header} />;
   } else {
     try {
       const group = await getGroup(db(), slug, (await cookies()).get(`ssd_${slug}`)?.value);

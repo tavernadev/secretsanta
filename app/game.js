@@ -24,6 +24,24 @@ const submit = (action) => (event) => {
   action();
 };
 
+const TUTORIAL = 'vuCn1cW2ZaU';
+
+function Tutorial() {
+  return (
+    <section className="tutorial">
+      <h3>Como pegar o link do seu perfil Steam</h3>
+      <iframe
+        src={`https://www.youtube-nocookie.com/embed/${TUTORIAL}`}
+        title="Como pegar o link do seu perfil Steam"
+        allow="encrypted-media; picture-in-picture; fullscreen"
+        referrerPolicy="strict-origin-when-cross-origin"
+        loading="lazy"
+        allowFullScreen
+      />
+    </section>
+  );
+}
+
 function SteamInput({ value, onChange }) {
   return (
     <input
@@ -38,7 +56,7 @@ function SteamInput({ value, onChange }) {
   );
 }
 
-export function Create() {
+export function Create({ header }) {
   const [group, setGroup] = useState('');
   const [name, setName] = useState('');
   const [steam, setProfile] = useState('');
@@ -50,14 +68,20 @@ export function Create() {
     router.push(`/?group=${made.slug}`);
   };
   return (
-    <form className="stack" onSubmit={submit(() => run(create))}>
-      <p>Crie um grupo e mande o link para a galera.</p>
-      <input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Nome do grupo" maxLength={40} required />
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" maxLength={40} required />
-      <SteamInput value={steam} onChange={setProfile} />
-      <button disabled={busy}>Criar grupo</button>
-      {error}
-    </form>
+    <div className="intro">
+      <div>
+        {header}
+        <form className="stack" onSubmit={submit(() => run(create))}>
+          <p>Crie um grupo e mande o link para a galera.</p>
+          <input value={group} onChange={(e) => setGroup(e.target.value)} placeholder="Nome do grupo" maxLength={40} required />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" maxLength={40} required />
+          <SteamInput value={steam} onChange={setProfile} />
+          <button disabled={busy}>Criar grupo</button>
+          {error}
+        </form>
+      </div>
+      <Tutorial />
+    </div>
   );
 }
 
@@ -128,7 +152,7 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
   const copy = () => navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {});
 
   return (
-    <div className={me ? 'split' : undefined}>
+    <div className={me ? 'split' : drawn ? undefined : 'intro'}>
       <aside>
         {header}
         <h2>{name}</h2>
@@ -157,7 +181,12 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
       )}
       {me && !me.steam && (
         <form className="stack" onSubmit={submit(() => run(() => setSteam(slug, steam)))}>
-          <p>Falta o seu perfil Steam, para quem te tirar.</p>
+          <p>
+            Falta o seu perfil Steam, para quem te tirar.{' '}
+            <a className="steam" href={`https://www.youtube.com/watch?v=${TUTORIAL}`} target="_blank" rel="noopener noreferrer">
+              Como pegar o link
+            </a>
+          </p>
           <SteamInput value={steam} onChange={setProfile} />
           <button disabled={busy}>Salvar</button>
         </form>
@@ -208,6 +237,7 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
           </button>
         )}
       </aside>
+      {!me && !drawn && <Tutorial />}
       {me && <Arena slug={slug} me={me} onPresence={setPresence} kick={kick} />}
       {me && <Leaderboard people={people} me={me} />}
     </div>
