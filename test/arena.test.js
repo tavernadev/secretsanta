@@ -293,3 +293,15 @@ test('a Pini leaving changes nothing for the others', () => {
   assert.equal(games['2'].round.winner, 'santas');
   assert.equal(games['1'].round.referee, '1');
 });
+
+test('a removed member leaves the round at once and cannot come back into it', () => {
+  const { games, run } = table(['1', '2', '3']);
+  games['1'].start(names, 10000);
+  run(COUNTDOWN + 500, (id) => (id === '1' ? { dx: 0, dy: -1 } : still));
+  for (const id of ['1', '2']) games[id].drop('3');
+  run(1000, (id) => (id === '1' ? { dx: 0, dy: -1 } : still)); // '3' is still sending
+  assert.equal(games['1'].round.actors['3'], undefined);
+  assert.equal(games['2'].round.names['3'], undefined);
+  run(10000, (id) => (id === '1' ? { dx: 0, dy: -1 } : still));
+  assert.equal(games['2'].round.winner, 'santas');
+});

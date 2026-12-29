@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createGroup, joinGroup, removeMember, runDraw } from './actions.js';
 import Arena from './arena.js';
@@ -87,12 +87,21 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const [presence, setPresence] = useState({}); // member id -> true if active, false if away
+  const kick = useRef(() => {}); // tells every browser that someone was removed
   const { busy, run, error } = useRun();
   useEffect(() => setLink(window.location.href), []);
 
   // Every 30s, fetch the group again and update the page in place (the game keeps running).
   // Nothing changes after the draw, so it stops there.
   const router = useRouter();
+
+  // Someone who was in the group and no longer is goes back to the main page.
+  const wasMember = useRef(false);
+  useEffect(() => {
+    if (me) wasMember.current = true;
+    else if (wasMember.current) router.replace('/');
+  }, [me, router]);
+
   useEffect(() => {
     if (drawn) return;
     const timer = setInterval(() => router.refresh(), 30000);
@@ -143,7 +152,14 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
               )}
               <span>{p.name}</span>
               {!drawn && me?.admin && p.id !== me.id && (
-                <button className="secondary" disabled={busy} onClick={() => run(() => removeMember(slug, p.id))}>
+                <button className="secondary" disabled={busy} onClick={() =>
+                    run(async () => {
+                      const problem = await removeMember(slug, p.id);
+                      if (!problem) kick.current(p.id);
+                      return problem;
+                    })
+                  }
+                >
                   Remover
                 </button>
               )}
@@ -160,7 +176,7 @@ export function Room({ slug, name, people, drawn, me, pick, min, header }) {
           </button>
         )}
       </aside>
-      {me && <Arena slug={slug} me={me} onPresence={setPresence} />}
+      {me && <Arena slug={slug} me={me} onPresence={setPresence} kick={kick} />}
       {me && <Leaderboard people={people} me={me} />}
     </div>
   );

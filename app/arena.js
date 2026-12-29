@@ -21,7 +21,7 @@ function direction(x, y) {
 
 const AWAY_AFTER = 2 * 60 * 1000; // no key, mouse or touch for this long counts as away
 
-export default function Arena({ slug, me, onPresence }) {
+export default function Arena({ slug, me, onPresence, kick }) {
   const canvas = useRef(null);
   const start = useRef(() => {});
   const router = useRouter();
@@ -52,6 +52,15 @@ export default function Arena({ slug, me, onPresence }) {
       channel.on('broadcast', { event }, ({ payload }) => game.receive(event, payload));
     }
     channel.on('broadcast', { event: 'score' }, () => router.refresh());
+    // A member was removed. The server decides who is still in the group, so just ask it again.
+    channel.on('broadcast', { event: 'removed' }, ({ payload }) => {
+      game.drop(payload.id);
+      router.refresh();
+    });
+    kick.current = (removed) => {
+      game.drop(String(removed));
+      channel.send({ type: 'broadcast', event: 'removed', payload: { id: String(removed) } });
+    };
     // The referee's browser saves the points once per round, then tells the others.
     let saved = null;
     const save = async (round) => {
@@ -173,7 +182,7 @@ export default function Arena({ slug, me, onPresence }) {
       element.removeEventListener('pointercancel', up);
       client.removeChannel(channel);
     };
-  }, [slug, me.id, me.name, me.admin, router, onPresence]);
+  }, [slug, me.id, me.name, me.admin, router, onPresence, kick]);
 
   if (!SUPABASE_URL || !KEY) {
     return <section className="arena"><p>O minigame ainda não foi configurado.</p></section>;
@@ -431,7 +440,7 @@ function draw(context, round, me, host, trail, pini) {
   let title = null;
   if (round.winner === 'snake') title = `🐍 ${round.names[round.snake]} comeu todo mundo!`;
   else if (round.winner === 'santas') title = '🐨 Os Pinis escaparam!';
-  else if (round.winner) title = 'A cobra saiu. Partida cancelada.';
+  else if (round.winner) title = 'Partida cancelada.';
   else if (now < round.startsAt) {
     const role = !round.actors[me] ? 'Você entra na próxima' : round.snake === me ? 'Você é a COBRA!' : 'Você é um Pini. CORRA!';
     title = `${role}  ${Math.ceil((round.startsAt - now) / 1000)}`;
